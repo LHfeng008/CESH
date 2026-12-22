@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WCI 巨鲸研究 | CESH</title>
+<style>
+:root{color-scheme:dark;--panel:#121b2b;--line:#27364d;--muted:#a3b2c9;--accent:#77cdff}
+*{box-sizing:border-box}body{margin:0;background:#0b1120;color:#ebf2fc;font:14px/1.5 "Microsoft YaHei",system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:18px 28px;border-bottom:1px solid var(--line)}
+header b{font-size:20px}main{max-width:1480px;margin:auto;padding:24px}
+a{color:var(--accent)}.toolbar,.stats,.filters{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+h1{font-size:25px;margin:0 0 16px}h2{margin:0 0 12px;font-size:17px}
+.panel,.stats>div{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px}
+.stats>div{min-width:150px}.stats strong{display:block;font:24px Consolas,monospace}.muted,small{color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(380px,1fr) minmax(420px,1.3fr);gap:16px;margin-top:16px;align-items:start}
+.scroll{overflow:auto;max-height:66vh}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel)}button,input,select{border:1px solid var(--line);border-radius:5px;background:#18253a;color:inherit;padding:7px}
+button{cursor:pointer}button.link{border:0;background:none;color:var(--accent);padding:0;text-align:left}
+form{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}form input{min-width:130px}#address{width:340px;max-width:100%}
+#feedback{color:#ffce89;margin:8px 0;min-height:21px}code{overflow-wrap:anywhere}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.scroll{max-height:50vh}main{padding:12px}}
+</style>
+</head>
+<body>
+<header><b>CESH / WCI</b><a href="/">返回顶底猎手</a></header>
+<main>
+<h1>巨鲸交易研究</h1>
+<div class="stats" id="stats"></div>
+<div id="feedback" role="status"></div>
+<div class="layout">
+<section class="panel">
+<h2>钱包观察池</h2>
+<div class="filters"><input id="search" aria-label="搜索钱包" placeholder="搜索地址、名称"><select id="filter" aria-label="研究分组"></select><a href="/api/wci/export">导出 CSV</a><button id="add">新增地址</button></div>
+<div class="scroll"><table><thead><tr><th><button class="link" data-sort="name">名称</button></th><th>研究分组</th><th>状态</th><th><button class="link" data-sort="fills">已收录成交数</button></th></tr></thead><tbody id="pool"></tbody></table></div>
+</section>
+<section class="panel" id="detail" aria-live="polite"><h2>钱包详情</h2><p class="muted">选择钱包以查看成交、完整周期及采集记录。</p></section>
+</div>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const node = (tag,value) => {const e=document.createElement(tag); if(value!=null)e.textContent=value; return e};
+const time = value => value==null ? '—' : new Date(value).toLocaleString('zh-CN');
+const labels = {active:'监控中',paused:'暂停',blacklisted:'黑名单'};
+let state, selected, sort, ascending=true;
+async function request(url,options){
+  const response=await fetch(url, options);
+  if(!response.ok) throw new Error('请求失败 ('+response.status+')');
+  return response.json();
+}
+function table(headers, data) {
+  const t=node('table'), head=t.createTHead().insertRow(), body=t.createTBody();
+  for(const label of headers)head.append(node('th',label));
+  for(const values of data){const row=body.insertRow(); for(const value of values)row.append(node('td',value));}
+  const box=node('div');box.className='scroll';box.append(t);return box;
+}
+function render() {
+  const all=state.wallets, query=get('search').value.trim().toLowerCase(), group=get('filter').value;
+  const filtered=all.filter(w => (!group||w.study_group===group) && (w.name+' '+w.address).toLowerCase().includes(query));
+  if(sort)filtered.sort((a,b)=>(typeof a[sort]==='number'?a[sort]-b[sort]:a[sort].localeCompare(b[sort],'zh-CN'))*(ascending?1:-1));
+  get('pool').replaceChildren();
+  for(const w of filtered){
+    const row=get('pool').insertRow(), cell=row.insertCell(), button=node('button',w.name);
+    button.className='link';button.title=w.address;button.onclick=()=>guard(()=>openWallet(w.address));
+    cell.append(button);
+    for(const value of [w.study_group,labels[w.status],w.fills])row.append(node('td',value));
+  }
+  get('stats').replaceChildren();
+  for(const [label,value] of [['登记钱包',all.length],['监控中',all.filter(w=>w.status==='active').length],['已有成交记录',all.filter(w=>w.fills>0).length],['跟单评级','未验证']]){
+    const box=node('div');box.append(node('small',label),node('strong',value));get('stats').append(box);
+  }
+}
+function options(select,values){for(const [value,label] of values){const item=node('option',label);item.value=value;select.append(item);}}
+function edit(wallet){
+  const form=node('form'), address=node('input'), name=node('input'), group=node('select'), status=node('select');
+  address.id='address';address.placeholder='完整钱包地址';address.value=wallet?.address||'';address.required=true;
+  address.readOnly=Boolean(wallet);address.setAttribute('aria-label','地址');
+  name.placeholder='钱包名称';name.value=wallet?.name||'';name.required=true;name.maxLength=120;
+  name.setAttribute('aria-label','名称');group.setAttribute('aria-label','分组');status.setAttribute('aria-label','监控状态');
+  options(group,state.groups.map(g=>[g,g]));group.value=wallet?.study_group||'待核实';
+  options(status,Object.entries(labels));status.value=wallet?.status||'active';
+  const submit=node('button','保存钱包');submit.type='submit';
+  form.append(address,name,group,status,submit);
+  form.onsubmit=event=>{
+    event.preventDefault();guard(async()=>{
+      submit.disabled=true;
+      try {
+        const result=await request('/api/wci/wallets/'+encodeURIComponent(address.value.trim()),
+          {method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name.value,group:group.value,status:status.value})});
+        await load();await openWallet(result.address);get('feedback').textContent='已保存钱包';
+      } finally {submit.disabled=false;}
+    });
+  };
+  return form;
+}
+async function openWallet(address){
+  selected=address;
+  const d=await request('/api/wci/wallets/'+encodeURIComponent(address));
+  if(selected!==address)return;
+  const target=get('detail'), rate=d.cycle_win_rate_before_funding, a=d.account;
+  target.replaceChildren(node('h2',d.wallet.name),edit(d.wallet),
+    node('p','已观察区间 '+time(d.first_observed)+' ～ '+time(d.last_observed)+' · 历史覆盖未知'),
+    node('p','完整持仓周期 '+d.complete_cycles+' · 扣手续费后盈利周期 '+d.winning_cycles_before_funding+
+      ' · 周期胜率 '+(rate==null?'—':(Number(rate)*100).toFixed(1)+'%')),
+    node('p','收录周期损益 '+(d.observed_cycle_net_before_funding??'—')+' USDC（未计资金费） · 仓位衔接断点 '+d.position_gaps_detected+
+      ' · 未纳入成交 '+d.excluded_fills),
+    node('p','来源 '+d.sources.map(s=>s.source).join('、')),
+    node('h2','主永续账户快照'),
+    node('p',a ? '接收 '+time(a.observed_at)+' · 权益 '+(a.margin?.accountValue??'—')+' · 可提 '+(a.withdrawable??'—')+' USDC' : '暂无账户快照'),
+    table(['币种','持仓数量','开仓均价','未实现盈亏'],(a?.positions||[]).map(p=>[p.coin,p.szi,p.entryPx??'—',p.unrealizedPnl??'—'])),
+    node('h2','最近完整持仓周期'),
+    table(['结束时间','币种','方向','扣手续费后损益'],d.cycles.map(x=>[time(x.end),x.coin,x.direction,x.net_before_funding])),
+    node('h2','最近订单行为'),
+    table(['最后成交','币种','行为','成交前仓位','成交后仓位','笔数'],d.events.map(x=>[time(x.last),x.coin,x.action,x.before,x.after,x.count])),
+    node('h2','采集记录'),
+    table(['接收时间','接口','条数','状态'],d.quality.map(x=>[time(x.received_at),x.endpoint,x.item_count??'—',x.note])));
+}
+async function load(){
+  state=await request('/api/wci/wallets');
+  const filter=get('filter'), value=filter.value;filter.replaceChildren();
+  options(filter,[['','全部研究分组'],...state.groups.map(g=>[g,g])]);filter.value=value;render();
+}
+async function guard(action){try{get('feedback').textContent='';await action()}catch(error){get('feedback').textContent=error.message}}
+get('search').oninput=()=>state&&render();get('filter').onchange=()=>state&&render();
+get('add').onclick=()=>{if(state){selected=null;get('detail').replaceChildren(node('h2','新增钱包'),edit(null));}};
+document.querySelectorAll('[data-sort]').forEach(button=>button.onclick=()=>{if(state){ascending=sort===button.dataset.sort?!ascending:true;sort=button.dataset.sort;render();}});
+guard(load);
+</script>
+</body>
+</html>

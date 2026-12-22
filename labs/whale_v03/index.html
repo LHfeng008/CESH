@@ -1,0 +1,62 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>CESH · 钱包研究台</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#09111b;color:#e9f1f8;font:14px/1.65 system-ui;font-variant-numeric:tabular-nums}header,nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:16px 3%;border-bottom:1px solid #233344;justify-content:space-between}b,a,.up{color:#54ddbf}header b{letter-spacing:3px}a{text-decoration:none}.dn{color:#fc8795}main{display:grid;grid-template-columns:250px minmax(0,1fr);gap:24px;padding:22px 3%}aside{max-height:89vh;overflow:auto}aside button,aside input,aside select{width:100%;text-align:left;margin-bottom:6px}button,input,select,a{font:inherit;color:inherit;background:#132131;border:1px solid #29394e;border-radius:8px;padding:8px 12px}button,a{cursor:pointer}button:hover,.active,a:hover{border-color:#50cbb9;color:#67e4c4;background:#103332}h2,h3{margin:3px 0 10px}small,p,#stamp{color:#9caec3}code{overflow-wrap:anywhere}section{margin:15px 0 22px;padding:17px;background:#101c2a;border:1px solid #213249;border-radius:13px}.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:15px 0}.tiles div{border-left:2px solid #345367;padding:4px 12px;background:#122233}.tiles strong{display:block;font-size:20px}.scroll{overflow:auto;max-height:420px}table{border-collapse:collapse;white-space:nowrap;width:100%;text-align:right}th,td{padding:10px;border-bottom:1px solid #243247}th{color:#9fb2c9;background:#142434;position:sticky;top:0;font-weight:500}td:first-child,th:first-child{text-align:left}tr:hover{background:#19293b}td button{padding:3px 9px}#aiout{white-space:pre-wrap;overflow-wrap:anywhere}#warn{color:#f5c77e}select option{background:#132131}nav{margin:15px 0} @media(max-width:900px){main{display:block}aside{max-height:210px;margin-bottom:20px}.tiles{grid-template-columns:1fr 1fr}input{max-width:100%}}
+</style>
+<header><a href="/">交易机会与历史回测</a> <a href="/lab">实时模拟</a><b>CESH　/　WINDOWS LAB　 V0.3</b><span id="stamp">正在连接</span><a href="/signals">机会雷达 · 全池持仓 ↗</a></header>
+<main><aside><input id="find" placeholder="搜索名称、地址或持仓币种" oninput="list()"><select id="group" onchange="list()"></select><div id="wallets"></div></aside>
+<div><div id="identity"></div><section id="positions"><h3>当前持仓 · 主永续市场</h3><div id="pos"></div><small>点击币种查交易。资金费为本次开仓以来的原始累计值。价格距离按标记价计算。金额以美元或 USDC 计。</small></section>
+<section><h3>每日账本　<small>北京时间 UTC+8</small></h3>
+<div class="line"><button onclick="shiftDay(-1)">前一天</button><input type=date id="day" onchange="query()"><button onclick="shiftDay(1)">后一天</button><button onclick="today()">今天</button><button class="active" onclick="query()">同步当日</button><select id="asset" onchange="paint()"></select></div>
+<p id="warn"></p><div id="totals"></div><nav id="tabs"></nav><div id="book"></div>
+<div class="line"><button onclick="move(-1)">上一页</button><span id="page"></span><button onclick="move(1)">下一页</button><button onclick="downloadRows()">导出当前表格 CSV</button></div>
+<p>按查询日拉取并缓存，今日可每分钟手动更新。上游仅保留最近一万笔成交，即使接口成功也可能缺失较早记录。毛利和手续费按成交计，资金费独立入账。平仓盈利比例按成交笔数，非完整策略胜率。</p></section>
+<section><details open><summary>历史对照 · 最近31个已缓存交易日 · 全币种</summary><p>点击日期回看。仅列出查询过且有数据的日期。历史缓存可能是日内截面，缺失日期不按零收益统计。</p><div id="past"></div></details></section>
+<section><h3>AI 盈利思路复盘</h3><div class="line"><select id="provider" onchange="$('key').value='';$('model').value=''"><option>OpenAI</option><option>DeepSeek</option></select><input id="model" placeholder="填写账户可用的模型 ID"><input id="key" type=password autocomplete=off placeholder="API Key 或环境变量"><button id="run" class="active" onclick="ai()">分析所选日期与币种</button></div>
+<p>仅点击后发送当日汇总、同步状态和最多100笔成交给所选服务，可能收费。默认不传钱包地址，成交编号仍可能关联公开地址。密钥仅本次请求使用，提交后清空。</p><div id="aiout"></div></section></div></main>
+<script>
+const $=id=>document.getElementById(id),esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),fmt=x=>x==null?'—':Number(x).toLocaleString('en-US',{maximumFractionDigits:9}),cash=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:2}),color=x=>'<span class="'+(x<0?'dn':'up')+'">'+fmt(x)+'</span>',clock=t=>new Date(t).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false}),dateStr=t=>new Date(t+28800000).toISOString().slice(0,10)
+let D,i=Number(new URLSearchParams(location.search).get("i") ?? location.hash.slice(1))||0,J=null,serial=0,tab=0,page=0,columns=[],data=[],symbols=[],ctx=0
+function table(h,rs){return '<div class="scroll"><table><thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rs.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function tiles(arr){return '<div class="tiles">'+arr.map(([k,v])=>'<div><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div>'}
+function list(){
+let q=$('find').value.toLowerCase()
+$('wallets').innerHTML=D.pool.map((r,j)=>{let p=D.rows[j]?.p;if(($('group').selectedIndex&&D.codes[j]!==$('group').selectedIndex-1)||![r[0],r[4],...Object.keys(p||{})].join(' ').toLowerCase().includes(q))return ''
+return '<button class="'+(j===i?'active':'')+'" onclick="pick('+j+')">'+esc(r[4])+'<br><small>'+D.groups[D.codes[j]]+' · '+(p?Object.keys(p).length+' 仓':'未同步')+' · '+r[0].slice(-4)+'</small></button>'}).join('')||'无匹配地址'}
+function pick(j){i=j;list();positions();query()}
+function positions(){
+let r=D.pool[i],p=D.rows[i]?.p
+$('identity').innerHTML='<h2>'+esc(r[4])+'　<small>'+D.groups[D.codes[i]]+'</small></h2><code>'+esc(r[0])+'</code>　<button onclick="navigator.clipboard.writeText(D.pool[i][0])">复制地址</button>'
+if(!p){$('pos').textContent=D.rows[i]?.error||'暂无有效快照，可独立查询每日成交';return}
+let L=0,S=0,u=0,m=0
+let rows=Object.entries(p).sort((a,b)=>b[1][3].positionValue-a[1][3].positionValue).map(([c,[q,x,y,z]])=>{
+let v=+z.positionValue,mark=v/Math.abs(q),liq=z.liquidationPx;q>0?L+=v:S+=v;u+=y;m+=+z.marginUsed
+return ['<button onclick="coin(this.textContent)">'+esc(c)+'</button>',q>0?'🟢 多':'🔴 空',fmt(Math.abs(q)),fmt(x),fmt(mark),cash(v),color(y),fmt(z.returnOnEquity*100)+'%',z.leverage.value+'× '+(z.leverage.type==='cross'?'全仓':'逐仓'),cash(z.marginUsed),fmt(liq),liq&&mark?cash(Math.abs(mark-liq)/mark*100)+'%':'—',fmt(z.cumFunding?.sinceOpen)]})
+$('pos').innerHTML=tiles([['多头名义额',cash(L)],['空头名义额',cash(S)],['未实现盈亏',color(u)],['已用保证金',cash(m)]])+(rows.length?table('币种 方向 数量 均价 标记价 价值 浮盈亏 ROE 杠杆 保证金 强平价 强平距离 累计资金费'.split(' '),rows):'当前空仓')}
+async function refresh(){try{let x=await(await fetch('/api/whales')).json();if(!D)$('group').innerHTML=['全部策略',...x.groups].map(g=>'<option>'+g+'</option>').join('');D=x;if(Date.now()-x.ts*1000>210000)D.rows={};$('stamp').textContent=x.ts&&Object.keys(D.rows).length?clock(x.ts*1000)+' · '+x.status:'快照不可用 · '+x.status;list();positions()}catch{$('stamp').textContent='连接异常';$('pos').textContent='行情不可用';if(D){D.rows={};list()}}}
+function today(){$('day').value=dateStr(Date.now());query()}
+function shiftDay(n){let s=new Date($('day').value+'T00:00:00Z');s.setUTCDate(s.getUTCDate()+n);if(s.toISOString().slice(0,10)>dateStr(Date.now()))return;$('day').value=s.toISOString().slice(0,10);query()}
+async function post(path,args){let r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({i,day:$('day').value,...args})});let x=await r.json();if(x.error)throw Error(x.error);return x}
+async function query(c=''){
+let id=++serial;J=null;ctx++;data=[];for(let k of ['past','tabs','book','totals','aiout','asset','page'])$(k).innerHTML=''
+$('warn').textContent='正在查询成交与资金费…'
+try{let x=await post('/journal',{});if(id!==serial)return;J=x;$('past').innerHTML=table('日期 成交数 成交额 毛利 费用 资金费 净额 贡献最高 贡献最低'.split(' '),x.history.map(r=>r.map((v,j)=>j===0?'<button onclick="backDay(this.textContent)">'+esc(v)+'</button>':j===6?color(+v):j<7?cash(v):esc(v))));symbols=[...new Set([...Object.keys(x.stats),...Object.keys(D.rows[i]?.p||{}),...(c?[c]:[])])];$('asset').innerHTML='<option value="">全部币种</option>'+symbols.map(s=>'<option>'+esc(s)+'</option>').join('');$('asset').value=c
+$('warn').textContent=x.notes.map(([k,t,n],j)=>(j?'资金费 ':'成交 ')+(t?clock(t):'无缓存')+' '+n).join('　');tab=c?1:0;paint()}catch(e){if(id===serial)$('warn').textContent=e.message}}
+function backDay(d){$('day').value=d;query()}
+function coin(c){if(!J||!symbols.includes(c))query(c);else{$('asset').value=c;tab=1;paint()}$('day').scrollIntoView({block:'center'})}
+function zh(x){return ({'Open Long':'开多','Open Short':'开空','Close Long':'平多','Close Short':'平空','Long > Short':'多翻空','Short > Long':'空翻多'})[x]||x}
+function paint(){
+ctx++;$('aiout').textContent='';if(!J)return
+let c=$('asset').value,s=Object.entries(J.stats).filter(([k])=>!c||k===c),sum=k=>s.reduce((a,[,v])=>a+Number(v[k]),0)
+$('totals').innerHTML=s.length?tiles([['平仓毛利',color(sum('gross'))],['交易费',fmt(sum('fee'))],['资金费收支',color(sum('funding'))],['已收录净额',color(sum('net'))]]):'未获取所选范围的记录'
+$('tabs').innerHTML=['分币复盘','逐笔成交','资金费'].map((t,j)=>'<button class="'+(j===tab?'active':'')+'" onclick="tab='+j+';paint()">'+t+'</button>').join('')
+columns=['币种 成交笔数 成交额 平仓毛利 手续费 资金费 净额 盈利平仓笔数/平仓笔数','时间 币种 动作 成交价 数量 成交前仓位 成交后仓位 平仓毛利 手续费 扣费盈亏 订单号 成交号','时间 币种 资金费'].map(x=>x.split(' '))[tab]
+data=tab?(tab===1?J.trades:J.funds).filter(r=>!c||r[1]===c).reverse().map(r=>tab===1?[clock(r[0]),r[1],zh(r[2]),...r.slice(3)]:[clock(r[0]),...r.slice(1)]):s.sort((a,b)=>b[1].net-a[1].net).map(([k,v])=>[k,v.count,v.volume,v.gross,v.fee,v.funding,v.net,v.wins+'/'+v.closes])
+page=0;move(0)}
+function move(n){page=Math.max(0,Math.min(page+n,Math.ceil(data.length/50)-1));$('page').textContent=data.length+' 条 · 第 '+(page+1)+' 页';$('book').innerHTML=table(columns,data.slice(page*50,page*50+50).map(r=>r.map((x,j)=>!tab&&!j?'<button onclick="coin(this.textContent)">'+esc(x)+'</button>':j===[6,9,2][tab]?color(+x):esc(x))))}
+function downloadRows(){if(!data.length)return;let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+[columns,...data].map(r=>r.map(x=>'"'+String(x).replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download=D.pool[i][0]+'_'+$('day').value+'_'+tab+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function ai(){if(!J)return;let token=ctx,key=$('key').value;$('key').value='';$('run').disabled=true;$('aiout').textContent='正在复盘…'
+try{let r=await post('/ai',{model:$('model').value,provider:$('provider').value,key,coin:$('asset').value});if(token===ctx)$('aiout').textContent=r.text||'模型未返回正文'}catch(e){if(token===ctx)$('aiout').textContent=e.message}finally{$('run').disabled=false}}
+$('day').max=dateStr(Date.now());refresh().then(()=>{if(D)today()});setInterval(refresh,6000)
+const section = new URLSearchParams(location.search).get('section');
+if (section) window.addEventListener('load', () => $(section === 'journal' ? 'day' : 'positions').scrollIntoView());
+</script></html>

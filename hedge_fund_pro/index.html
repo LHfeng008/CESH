@@ -1,0 +1,29 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>CESH AI Hedge Fund Pro</title>
+<style>
+body{background:#080d15;color:#e6edf7;font:15px system-ui;margin:0}header{border-bottom:1px solid #263244;padding:20px 5%;display:flex;justify-content:space-between}main{max-width:1400px;margin:auto;padding:24px}section{background:#111925;border:1px solid #263244;padding:20px;margin-bottom:16px}button,input,select{background:#192435;color:inherit;border:1px solid #31435b;padding:8px;margin:4px}button{cursor:pointer}button:hover{background:#245296}canvas{width:100%;height:300px;display:block}pre{max-height:260px;overflow:auto;color:#8b9bb1}label{display:inline-block}small{color:#8b9bb1}
+</style>
+<header><strong>CESH AI Hedge Fund Pro · 个人量化投研终端</strong><span>PAPER_ONLY · 历史研究</span></header>
+<main><section><h2>历史行情</h2><select id="market" aria-label="市场"></select><button id="load">读取历史 K 线</button><p id="quote" role="status"></p><canvas id="chart" width="1200" height="300" aria-label="历史 K 线"></canvas></section>
+<section><h2>均线回测</h2><p><small>前一根收盘与前 20 根均线比较，下一根开盘执行。仅做多，手续费和滑点合并计入单边成本。</small></p>
+<label>初始资金 <input id="capital" type="number" value="500" min="1"></label>
+<label>成本 bp <input id="cost" type="number" value="10" min="0"></label>
+<button id="run">运行回测</button><p id="summary" role="status"></p><canvas id="equity" width="1200" height="300" aria-label="权益曲线"></canvas><pre id="trades"></pre></section></main>
+<script>
+const el=id=>document.getElementById(id);
+const localTime=us=>new Date(us/1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+async function request(url,options){const response=await fetch(url,options);const data=await response.json();if(!response.ok)throw Error(typeof data.detail==='string'?data.detail:'参数或服务异常');return data;}
+const params=()=>new URLSearchParams(JSON.parse(el('market').value));
+function plot(id,rows,ohlc){
+ const c=el(id),ctx=c.getContext('2d'); ctx.clearRect(0,0,c.width,c.height);if(!rows.length)return;
+ const upper=Math.max(...rows.map(x=>ohlc?x.high:x.value)),lower=Math.min(...rows.map(x=>ohlc?x.low:x.value));
+ const y=n=>275-(n-lower)/(upper-lower||1)*250,x=i=>32+i*1136/Math.max(1,rows.length-1);
+ ctx.strokeStyle='#3984ff';ctx.beginPath();
+ rows.forEach((r,i)=>{if(!ohlc){if(i)ctx.lineTo(x(i),y(r.value));else ctx.moveTo(x(i),y(r.value));return;}
+ const p=x(i);ctx.fillStyle=ctx.strokeStyle=r.close>=r.open?'#00c896':'#f05269';ctx.beginPath();ctx.moveTo(p,y(r.high));ctx.lineTo(p,y(r.low));ctx.stroke();ctx.fillRect(p-2,Math.min(y(r.open),y(r.close)),4,Math.max(1,Math.abs(y(r.open)-y(r.close))));});
+ if(!ohlc)ctx.stroke();
+}
+el('load').onclick=async()=>{plot('chart',[],true);try{const bars=await request('/api/candles?'+params());plot('chart',bars,true);el('quote').textContent=bars.length?bars.length+' 根已确认历史 K 线 · '+localTime(bars.at(-1).event_time):'未取得可确认收线的记录';}catch(e){el('quote').textContent=e.message;}};
+el('run').onclick=async()=>{plot('equity',[],false);el('trades').textContent='';try{const q=params();q.set('initial',el('capital').value);q.set('cost_bps',el('cost').value);const r=await request('/api/backtests?'+q,{method:'POST'});plot('equity',r.equity,false);el('summary').textContent='期末盯市权益 '+r.equity.at(-1).value.toFixed(2)+' USDT · '+r.trades.length+' 笔执行';el('trades').textContent=r.trades.map(t=>localTime(t.time)+'  '+t.side+'  '+t.price).join('\n');}catch(e){el('summary').textContent=e.message;}};
+request('/api/markets').then(rows=>{for(const row of rows)el('market').add(new Option(row.source+' · '+row.market_id,JSON.stringify({source:row.source,market:row.market_id})));if(rows.length)el('load').click();else el('quote').textContent='历史库没有市场记录';}).catch(e=>el('quote').textContent=e.message);
+</script>

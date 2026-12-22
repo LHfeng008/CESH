@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CESH Windows Lab V0.3</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1420;--panel:#122234;--border:#294158;--text:#e3ecf6;--sub:#a9bdd0;--accent:#67dfc1}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 "Microsoft YaHei",system-ui,sans-serif}
+header{position:sticky;top:0;z-index:1;background:var(--bg);border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:15px max(4%,18px)}
+header strong{color:var(--accent);letter-spacing:.07em}main{width:min(96%,1550px);margin:22px auto 48px}
+section,dialog{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:clamp(12px,2.3vw,28px);margin-bottom:20px}
+h1,h2{margin:0 0 8px;line-height:1.3}h1{font-size:clamp(24px,4vw,36px)}h2{font-size:clamp(19px,3vw,25px);overflow-wrap:anywhere}
+p{margin:8px 0 14px;color:var(--sub)}nav,.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button,input,select,.button{font:inherit;color:var(--text);background:#172b40;border:1px solid var(--border);border-radius:7px;padding:7px 10px}
+button,.button,summary{cursor:pointer}button:hover,.button:hover,button:focus-visible,a:focus-visible{border-color:var(--accent)}a{color:var(--accent);text-decoration:none}
+button:disabled{opacity:.55;cursor:default}details{margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:9px 12px}
+details p{margin:5px 0 0}.v03-scroll{overflow:auto;max-height:65vh}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:8px;border-bottom:1px solid var(--border);white-space:nowrap}thead{position:sticky;top:0;background:#1b334a}tbody tr:hover{background:#172b40}
+dialog{color:var(--text);width:min(96vw,1500px);max-height:90vh;margin:auto;overflow:auto}dialog::backdrop{background:#000a}
+.dialog-head{display:flex;justify-content:space-between;align-items:start;gap:8px}canvas{display:block;width:100%;max-width:1100px;height:auto}pre{white-space:pre-wrap}#v03-msg{color:var(--accent)}
+</style></head>
+<body><header><strong>CESH WINDOWS LAB V0.3</strong><nav aria-label="主导航"><a class="button" href="/lab">实时模拟</a><a class="button" href="/wallet">钱包研究台</a><a class="button" href="/signals">全池持仓</a></nav></header>
+<main>
+<section aria-labelledby="op-title"><h1 id="op-title">交易机会中心</h1><p>以近期持仓变化为线索，核对巨鲸实际开仓或反手成交。当前价格采用 Hyperliquid 标记价。止损和止盈分别为巨鲸成交价的 1% 与 2% 方向阈值，供模拟观察。历史验证采用固定 1 小时退出。</p><div id="v03-opps">正在读取机会…</div></section>
+<section aria-labelledby="rank-title"><h2 id="rank-title">历史跟单盈利排行榜</h2>
+<p id="v03-progress" role="status">正在读取历史回测…</p>
+<div class="controls">
+<label>入场延迟 <select id="v03-delay"><option value="1">1 分钟</option><option selected value="5">5 分钟</option><option value="15">15 分钟</option><option value="30">30 分钟</option></select></label>
+<label>持仓方式 <select id="v03-hold"><option value="15">15 分钟</option><option selected value="60">1 小时</option><option value="240">4 小时</option><option value="1440">24 小时</option><option value="0">跟随巨鲸退出</option></select></label>
+<input id="v03-search" type="search" aria-label="搜索钱包" placeholder="搜索钱包名称或地址">
+</div>
+<details><summary>数据覆盖与计算口径</summary>
+<p>过去 90 天公开成交按逐笔仓位变化识别 Hyperliquid 主永续开仓和反手。入场、退出使用目标时刻及之后首个整分钟的真实 K 线开盘价，数据须已收线。每边假设手续费 5 基点、滑点 2 基点；资金费采用历史小时费率与结算分钟开盘价估算。缺行情或资金费的样本不进入收益计算。</p>
+<p>回撤按时间顺序累计已实现净收益，按单笔固定名义本金表示。允许同币样本重叠，累计收益及回撤也以单笔名义本金表示。排行榜按平均净收益排序，至少 20 笔已结且占触发次数至少 90% 才能排名。已结样本未达到门槛时显示暂估分。历史综合分为自身分 30% 加历史跟单分 70%，自身分采用当日账户指标。模拟跟单在实时模拟页面单独展示。</p>
+<p>交易所的公开接口仅提供最近 10,000 笔成交和每币最近 5,000 根分钟线。本机逐次积累真实缓存，钱包详情列出成交跨度、已结行情跨度和缺失原因。同向历史验证样本、当前模拟入场条件和止盈止损参考位分别展示。</p>
+</details>
+<div id="v03-ranking"></div>
+</section>
+</main>
+<dialog id="v03-wallet" aria-labelledby="v03-title">
+<div class="dialog-head"><h2 id="v03-title">钱包详情</h2><button id="v03-close" aria-label="关闭钱包详情">关闭</button></div>
+<div class="controls">
+<a class="button" id="v03-position">查看持仓</a>
+<button data-pane="fills">交易记录</button><button data-action="test">立即回测</button>
+<button data-action="start">开启模拟跟单</button><button data-action="stop">停止模拟跟单</button>
+<button data-pane="ai">AI策略分析</button><button data-pane="chart">查看K线买卖点</button><button data-pane="report">历史回测报告</button>
+</div>
+<p id="v03-msg" role="status"></p><div id="v03-pane"></div>
+</dialog>
+<script src="/v03.js" defer></script>
+</body></html>

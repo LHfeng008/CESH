@@ -1,0 +1,1 @@
+{"name":"cesh-quant-terminal","version":"3.1.0","private":true,"scripts":{"build":"vite build frontend --outDir ../dist --emptyOutDir","dev":"vite frontend --host 127.0.0.1"},"dependencies":{"react":"^19","react-dom":"^19","lucide-react":"^0.468"},"devDependencies":{"vite":"^6"}}

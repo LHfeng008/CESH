@@ -1,0 +1,9 @@
+# Development defaults. Not production settings.
+[storage]
+database = "data/cesh.sqlite3"
+backups = "backups"
+[quality]
+max_delay_seconds = 300
+[maintenance]
+backup_hours = 24
+poll_seconds = 60

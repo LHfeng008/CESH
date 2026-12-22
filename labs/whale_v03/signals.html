@@ -1,0 +1,41 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CESH · 巨鲸雷达</title>
+<style>
+*{box-sizing:border-box}body{background:#09121c;color:#e7eff8;font:14px/1.65 system-ui;margin:auto;padding:3vw;max-width:1420px}header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}b,em{color:#5bdfcd;font-style:normal}header b{letter-spacing:3px}h1{font-size:28px;margin:4px 0}small,p{color:#9eafc4}button,input,select,article,details{color:inherit;background:#101e2c;border:1px solid #25374a;padding:10px 14px;border-radius:9px;font:inherit}button,summary{cursor:pointer}button:hover,.on{border-color:#45cdbc;color:#61e5d5;background:#103038}section{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:22px 0}section button{text-align:left}strong{display:block;font:600 29px monospace;margin:5px 0}.red{color:#ff8a94}.gold{color:#ffd28b}nav,.bar{margin:16px 0}input{width:210px}article{overflow:auto;padding:12px 20px}table{border-collapse:collapse;width:100%;white-space:nowrap;text-align:left}td,th{padding:13px 15px 13px 0;border-bottom:1px solid #243548}th{font-size:12px;color:#95a9bf}a{color:#88c7ff}details{margin-top:14px}#tip{border-left:3px solid #5bdfcd;padding-left:12px}#empty{text-align:center;padding:30px} @media(max-width:700px){section{grid-template-columns:1fr 1fr}button{padding:8px}}
+</style>
+<header><a href="/lab">验证中心</a><a href="/">← 返回交易机会中心</a><div><b>CESH / WHALE RADAR</b><h1>巨鲸交易观察台</h1></div><div>Hyperliquid · 永续合约 · 只读<br><small id="status"></small></div></header>
+<section id="cards"></section><div class="bar"><button onclick="mode('变化')">仓位变化</button><button onclick="mode('持仓')">当前持仓</button><button onclick="mode('地址')">观察池</button><button onclick="focusCoin('ZEC')">ZEC 专区</button><button onclick="focusCoin('MON')">MON 专区</button><button onclick="resetAll()">全部重置</button></div>
+<nav id="groups"></nav><p id="tip"></p>
+<div class="bar"><input id="q" placeholder="搜索币种、地址或别名" oninput="draw()"><select id="tag" onchange="view='变化';draw()"><option>全部变化</option><option>偏多</option><option>偏空</option><option>退出</option><option>观察</option><option>背景</option><option>过期</option></select><span id="total"></span></div>
+<article><table id="grid"></table><p id="empty"></p></article>
+<details><summary>如何判断候选与失效</summary><p>顶部数字统计全池，点击切换到对应列表。初次、重连或间隔超过5分钟时只建底仓。约每90秒轮询，展示每地址每币最近一条净变化，保留一小时。轮询间的往返交易可能遗漏。发现价是扫描时标记价，非成交价。</p><p>趋势、波段、山寨组开仓或加仓（含反手新方向）≥2.5万美元，OI较上轮增加，小时资金费率绝对值低于0.05%，最后已收15分钟K线突破前8根高低点且量≥此前20根均量1.5倍，标记价仍在突破方向才列为候选。超过15分钟、偏离发现价超过2%或条件消失即撤销。规则尚未回测，不能推算获利概率。浮盈单位美元，正数不代表已落袋。时间为北京时间。</p></details>
+<script>
+const $=x=>document.getElementById(x),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),money=x=>Number(x).toLocaleString('en-US',{maximumFractionDigits:2}),clock=t=>new Date(t*1000).toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai'})
+let D,view='变化',g=-1,offline=false
+function mode(v){view=v;$('tag').selectedIndex=0;draw()}
+function resetAll(){g=-1;$('q').value='';mode('变化')}
+function focusCoin(c){g=-1;$('q').value=c;mode('持仓')}
+function choose(t){resetAll();if(t==='地址')mode(t);else{$('tag').value=t;draw()}}
+function draw(){
+if(!D)return
+let live=!offline&&D.ts&&Date.now()/1000-D.ts<210,rows=live?D.rows:{},E=live?D.events.map(e=>Date.now()/1000-e.t>900?{...e,tag:'过期'}:e):[],n=Object.values(rows).filter(r=>r.p).length
+$('status').textContent=(live?clock(D.ts)+' · ': '行情不可用 · ')+(offline?'连接中断':D.status)+' · '+n+'/'+D.pool.length
+$('cards').innerHTML=['偏多','偏空','退出','地址'].map((t,i)=>'<button onclick="choose(\''+t+'\')">'+['买入方向候选','做空方向候选','减仓 / 平仓','观察池地址'][i]+'<strong class="'+['','red','gold',''][i]+'">'+(i===3?D.pool.length:live&&n?E.filter(e=>e.tag===t).length:'—')+'</strong></button>').join('')
+$('groups').innerHTML=['全部策略',...D.groups].map((t,i)=>'<button class="'+(g===i-1?'on':'')+'" onclick="g='+(i-1)+';draw()">'+t+' '+(i?D.codes.filter(v=>v===i-1).length:D.pool.length)+'</button>').join('')
+$('tip').textContent=['先看新增方向，再看是否已有巨鲸退出。分组是研究假设，未核实交易者身份。','观察顺势增仓与集中退出，留意多币同时减仓。','关注反手和快速退出，轮询可能漏掉短线成交。','优先查看新开山寨币和资金轮动，避免追价。','同时检查多空两端，单腿不作方向信号。','做市及转账标签待核实，排除方向提示。','先积累交易记录，不参与方向筛选。'][g+1]
+let lines=[],query=$('q').value.trim().toLowerCase(),tag=$('tag').value
+function match(i,c){return (g<0||D.codes[i]===g)&&[c,D.pool[i][0],D.pool[i][4]].join(' ').toLowerCase().includes(query)}
+const who=i=>'<a target="_blank" rel="noopener" href="https://app.hyperliquid.xyz/explorer/address/'+D.pool[i][0]+'">'+esc(D.pool[i][4])+' ↗</a><br><small>'+D.groups[D.codes[i]]+'</small>'
+let heads=view==='变化'?'状态 币种 交易者 动作 数量变化 变动额($) 发现价 发现时间 依据':view==='持仓'?'币种 方向 交易者 数量 均价 标记价 浮盈($) 最新动作':'交易者 同步 研究备注 完整地址'
+if(view==='变化')for(let e of E.sort((a,b)=>['偏多','偏空'].includes(b.tag)-['偏多','偏空'].includes(a.tag)||b.t-a.t||b.usd-a.usd)){
+if(!match(e.i,e.c)||tag!=='全部变化'&&e.tag!==tag)continue
+lines.push([e.tag,esc(e.c),who(e.i),e.op,e.a+' → '+e.b,money(e.usd),e.px,clock(e.t),esc(e.reason)])}
+else D.pool.forEach((r,i)=>{let p=rows[i]?.p
+if(view==='地址'){if(match(i,Object.keys(p||{}).join(' ')))lines.push([who(i),p?'已同步':esc(rows[i]?.error||'未同步'),esc(r[5]),r[0]])}
+else for(let [c,[s,x,u]] of Object.entries(p||{})){if(match(i,c))lines.push([esc(c),s>0?'多':'空',who(i),Math.abs(s),x,D.market[c]?.[0]??'—',money(u),E.find(e=>e.i===i&&e.c===c)?.op||'—'])}})
+$('total').textContent=view+' · '+lines.length+' 条'
+$('grid').innerHTML='<tr>'+heads.split(' ').map(h=>'<th>'+h+'</th>').join('')+'</tr>'+lines.map(r=>'<tr>'+r.map(v=>'<td class="'+(['空','偏空'].includes(v)?'red':['多','偏多'].includes(v)?'on':'')+'">'+v+'</td>').join('')+'</tr>').join('')
+$('empty').textContent=lines.length?'':!live||!n?'尚无有效行情，可点「观察池」查看地址与同步状态。':'当前筛选暂无记录。可查看当前持仓或重置筛选。'
+}
+async function refresh(){try{D=await(await fetch('/api/whales')).json();offline=false}catch{offline=true}draw()}
+refresh();setInterval(refresh,5000)
+</script></html>

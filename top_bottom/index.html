@@ -1,0 +1,110 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CESH 顶底猎手</title><link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;--bg:#0b1018;--panel:#121b28;--line:#243348;--text:#d6e1ef;--muted:#9babbe;--blue:#6eb8ff}body.light{color-scheme:light;--bg:#e8eef5;--panel:#f7faff;--line:#c5d1e0;--text:#192a42;--muted:#4e637d;--blue:#185da0}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px Inter,"Microsoft YaHei",sans-serif}header{position:sticky;top:0;z-index:2;background:var(--panel);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:18px;padding:14px 24px;flex-wrap:wrap}strong{font-size:19px}b{color:var(--blue)}main{max-width:1580px;margin:auto;padding:20px 24px;display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:15px}.wide{grid-column:1/-1}.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}h2{font-size:16px;margin:0 0 12px}small,label,summary{color:var(--muted)}button,select,input{background:var(--bg);color:var(--text);border:1px solid var(--line);padding:7px 9px;border-radius:5px;font:inherit}button{cursor:pointer}button:hover{border-color:var(--blue)}button:disabled{opacity:.5}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.spread{justify-content:space-between}#chart{height:380px;margin-top:8px}#osc,#equity{height:165px;margin-top:8px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;font-size:12px;margin-bottom:0}.heat{display:grid;grid-template-columns:repeat(8,minmax(60px,1fr));gap:5px;overflow:auto;margin:4px 0 12px}.heat button{text-align:left;padding:6px}.heat small{display:block}.heat span{display:block;margin-top:4px}a{color:var(--blue)}@media(max-width:860px){main{grid-template-columns:1fr;padding:10px}.wide{grid-column:auto}}
+</style>
+<header><strong><b>CESH</b> 顶底猎手</strong><span id="clock"></span><span id="live"></span><small id="health"></small><button id="theme">切换主题</button><a href="/absorption">B01 / T01 吸收研究</a><a href="/wci">WCI 巨鲸研究</a><a href="/docs">API</a></header>
+<main>
+<section class="wide panel row spread"><div class="row">
+<label>交易所 <select id="exchange"><option value="okx">OKX</option><option value="binance">Binance</option></select></label>
+<label>市场 <select id="market"><option value="spot">现货</option><option value="perp">USDT 永续</option></select></label>
+<label>交易对 <select id="symbol"><option>BTCUSDT</option><option>ETHUSDT</option></select></label>
+<label>周期 <select id="interval"></select></label><button id="refresh">立即刷新</button></div>
+<div class="row"><button id="start">开始监控</button><button id="pause">暂停监控</button><button id="resume">恢复监控</button><button id="stop">停止监控</button></div>
+<div class="wide" id="notice" role="status" aria-live="polite"></div></section>
+<section class="panel"><div class="row spread"><h2>专业 K 线工作台</h2><div class="row"><label><input id="ema" type="checkbox" checked>EMA20</label><button id="older">加载更早</button><button id="latest">回到最新</button><button id="full">全屏</button></div></div>
+<small id="ohlc"></small><div id="chart"></div><div id="osc"></div><small>副图 RSI14。半透明 K 线为未收线。日线 UTC 00:00，周线周一 UTC 00:00。</small></section>
+<aside class="panel"><h2>顶底评分证据</h2><pre id="scores"></pre><details><summary>合约 OI 和资金费率</summary><pre id="derivatives"></pre></details><h2 style="margin-top:16px">数据质量</h2><pre id="quality"></pre><details><summary>确认拐点</summary><pre id="structure"></pre></details><details><summary>123 与 2B 形态研究</summary><pre id="signals"></pre></details><details><summary>K 线形态和背离</summary><pre id="patterns"></pre></details></aside>
+<section class="wide panel"><h2>八周期扫描</h2><small>当前数据源 · 部分评分 · 顶 / 底</small><p>BTCUSDT</p><div id="btc" class="heat"></div><p>ETHUSDT</p><div id="eth" class="heat"></div></section>
+<section class="panel"><h2>历史下载与现货基线回测</h2>
+<div class="row"><label>开始（UTC） <input type="date" id="from"></label><label>结束（UTC，不含该日） <input type="date" id="until"></label></div>
+<div class="row" style="margin-top:8px"><label>初始资金 <input id="initial" type="number" value="10000" min="1"></label><label>手续费 bps <input id="fee" type="number" value="10" min="0"></label><label>滑点 bps <input id="slip" type="number" value="5" min="0"></label></div>
+<div class="row" style="margin-top:8px"><button id="download">下载历史</button><button id="repair">修复本地缺口</button><button id="replay">运行回测</button><button id="cancel" disabled>取消任务</button><a id="export">导出 K 线 CSV</a><a id="trades" hidden>导出成交 CSV</a></div>
+<div id="equity"></div><pre id="result" aria-live="polite"></pre></section>
+<section class="panel"><h2>本地价格预警</h2><div class="row"><label>已收线价格 <select id="direction"><option value="above">不低于</option><option value="below">不高于</option></select></label><input id="target" type="number" min="0.0001" step="any" aria-label="价格阈值"><button id="alert">创建价格提醒</button></div><pre id="alert-list"></pre></section>
+<section class="panel"><h2>AI 行情分析</h2><small>模型及兼容 API 地址通过后台环境变量配置。</small><div class="row" style="margin-top:8px"><button id="ai-test">测试连接</button><button id="ai-run">运行 AI 分析</button></div><pre id="ai-result"></pre></section>
+<section class="panel"><h2>采集状态</h2><pre id="diagnostics"></pre></section></main>
+<script src="/chart.js"></script><script>
+const el=id=>document.getElementById(id), base='/api/tb', intervals=['1m','5m','15m','30m','1h','4h','1d','1w'];
+const fmt=new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',dateStyle:'short',timeStyle:'medium'});
+intervals.forEach(x=>el('interval').add(new Option(x,x)));el('interval').value='15m';
+el('until').value=new Date().toISOString().slice(0,10);el('from').value=new Date(Date.now()-90*86400000).toISOString().slice(0,10);
+let bars=[], showingHistory=false, revision=0, currentJob=null;
+function query(){return new URLSearchParams(Object.fromEntries(['exchange','market','symbol','interval'].map(id=>[id,el(id).value]))).toString()}
+async function api(path, opts){const r=await fetch(base+path,opts);if(!r.ok){const d=await r.json();throw Error(typeof d.detail==='string'?d.detail:JSON.stringify(d.detail))}return r.json()}
+function post(path,body){return api(path,{method:'POST',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})}
+function work(id, fn){el(id).onclick=async()=>{el(id).disabled=true;el('notice').textContent='处理中…';try{await fn();el('notice').textContent='操作成功'}catch(e){el('notice').textContent=e.message}finally{el(id).disabled=false}}}
+const LC=LightweightCharts;
+function makeChart(id){return LC.createChart(el(id),{autoSize:true,layout:{background:{color:'#121b28'},textColor:'#aabacb'},grid:{vertLines:{color:'#202c3e'},horzLines:{color:'#202c3e'}},timeScale:{timeVisible:true,tickMarkFormatter:t=>new Intl.DateTimeFormat('zh-CN',{timeZone:'Asia/Shanghai',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t*1000)},localization:{timeFormatter:t=>fmt.format(t*1000)}})}
+const chart=makeChart('chart'), osc=makeChart('osc'), equity=makeChart('equity');
+const candle=chart.addSeries(LC.CandlestickSeries,{upColor:'#35cbb0',downColor:'#fb7185',borderVisible:false,wickUpColor:'#35cbb0',wickDownColor:'#fb7185'});
+const ema=chart.addSeries(LC.LineSeries,{color:'#e8b763',lineWidth:1,priceLineVisible:false}),rsi=osc.addSeries(LC.LineSeries,{color:'#a58aff',lineWidth:2}),nav=equity.addSeries(LC.LineSeries,{color:'#65b6ff'});
+let syncing=false;
+for(const [a,b] of [[chart,osc],[osc,chart]])a.timeScale().subscribeVisibleTimeRangeChange(range=>{if(!range||syncing)return;syncing=true;try{if(b.timeScale().getVisibleRange())b.timeScale().setVisibleRange(range)}finally{syncing=false}});
+function draw(){candle.setData(bars.map(b=>({...b,time:b.time/1000,...(!b.confirmed?{color:'#607e9acc',wickColor:'#607e9acc'}:{})})));details(bars.at(-1))}
+function details(b){el('ohlc').textContent=b?fmt.format(b.time)+' 开 '+b.open+' 高 '+b.high+' 低 '+b.low+' 收 '+b.close+' · '+(b.confirmed?'已收线':'盘中'):'暂无数据，请查看采集状态或执行刷新'}
+chart.subscribeCrosshairMove(p=>{const b=bars.find(b=>b.time===p.time*1000);details(b||bars.at(-1))});
+el('ema').onchange=()=>ema.applyOptions({visible:el('ema').checked});
+el('theme').onclick=()=>{const isLight=document.body.classList.toggle('light');for(const c of [chart,osc,equity])c.applyOptions({layout:{background:{color:isLight?'#f7faff':'#121b28'},textColor:isLight?'#405673':'#aabacb'},grid:{vertLines:{color:isLight?'#dde6f1':'#202c3e'},horzLines:{color:isLight?'#dde6f1':'#202c3e'}}})};
+work('full',()=>document.fullscreenElement?document.exitFullscreen():el('chart').parentElement.requestFullscreen());
+async function load(reset=false){
+ const version=++revision,q='?'+query();
+ el('export').href=base+'/export'+q;
+ const [data,ind,s,d,h,scan,points,signals,patterns,divergences,oi,funding]=await Promise.all(['/klines','/indicators','/scores','/data-quality','/health','/heatmap','/structure','/signals','/patterns','/divergences','/oi','/funding'].map(p=>api(p+q)));
+ if(version!==revision)return;
+ if(!showingHistory||reset){bars=data;draw();ema.setData(ind.filter(x=>x.ema20!==null).map(x=>({time:x.time/1000,value:x.ema20})));rsi.setData(ind.filter(x=>x.rsi14!==null).map(x=>({time:x.time/1000,value:x.rsi14})));if(reset&&bars.length)chart.timeScale().fitContent()}
+ const label=x=>x?.normalized_partial_score??'—';
+ el('scores').textContent='顶部 '+label(s.top)+' / 底部 '+label(s.bottom)+'\n覆盖率 '+(s.coverage*100)+'%\n'+s.reason+'\nRSI '+(s.rsi?.toFixed(2)??'—')+'\n缺失 '+s.missing_groups.join('、');
+ el('quality').textContent='已收线 '+d.count+' 根\n最后收线 '+(d.latest?fmt.format(d.latest):'—')+'\n'+(d.stale?'数据过期或缺失':'数据有效')+' · 内部缺口 '+d.gaps.length+(d.error?'\n'+d.error.reason:'');
+ el('structure').textContent=points.slice(-10).reverse().map(x=>(x.side==='top'?'高点 ':'低点 ')+x.price+' · '+fmt.format(x.time)+' · 确认 '+fmt.format(x.confirmed_at)).join('\n');
+ el('signals').textContent=signals.slice(-10).reverse().map(x=>fmt.format(x.time)+' '+x.strategy+' '+x.side+' '+x.stage+' · 颈线 '+x.neckline+' · 失效 '+x.extreme).join('\n')||'近期无记录';
+ el('patterns').textContent=[...patterns.slice(-5).map(x=>fmt.format(x.available_at)+' '+x.patterns.join(' / ')),...divergences.slice(-5).map(x=>fmt.format(x.available_at)+' '+x.side+' '+x.kind+' '+x.indicator)].join('\n')||'近期无记录';
+ const describe=x=>x.available?JSON.stringify({...x.observations[0],received:fmt.format(x.observations[0].received)},null,2):(x.error?.reason||x.reason);
+ el('derivatives').textContent='OI\n'+describe(oi)+'\n资金费率\n'+describe(funding);
+ el('health').textContent='采集 '+h.collector+' · WS '+Object.values(h.websockets).filter(x=>x.connected).length+'/4 · SQLite '+h.database;
+ el('diagnostics').textContent=JSON.stringify({websockets:h.websockets,selected_error:d.error},null,2);
+ for(const [symbol,id] of [['BTCUSDT','btc'],['ETHUSDT','eth']]){
+   el(id).replaceChildren(...scan.filter(x=>x.symbol===symbol).map(x=>{const btn=document.createElement('button');btn.innerHTML='<small>'+x.interval+'</small><span>'+label(x.top)+' / '+label(x.bottom)+'</span>';btn.onclick=()=>{el('symbol').value=symbol;el('interval').value=x.interval;change()};return btn}))
+ }
+}
+function change(){showingHistory=false;bars=[];draw();load(true).catch(e=>el('notice').textContent=e.message)}
+for(const id of ['exchange','market','symbol','interval'])el(id).onchange=change;
+for(const action of ['start','pause','resume','stop'])work(action,async()=>{const h=await post('/collector/'+action);el('health').textContent='采集 '+h.collector+' · SQLite '+h.database;await load()});
+work('refresh',async()=>{await post('/refresh?'+query());await load()});
+work('latest',async()=>{showingHistory=false;await load(true);chart.timeScale().scrollToRealTime()});
+work('older',async()=>{if(!bars.length)throw Error('暂无可翻页的 K 线');const q=query();const data=await api('/klines?'+q+'&before='+bars[0].time);if(q!==query())return;if(!data.length)throw Error('本地没有更早的数据，请先下载历史');showingHistory=true;bars=[...data,...bars];draw()});
+function span(){return {start:Date.parse(el('from').value),end:Date.parse(el('until').value)}}
+async function job(path,body){
+ if(currentJob)throw Error('已有任务正在运行');
+ const init=await post(path+'?'+query(),body);currentJob=init.id;el('cancel').disabled=false;el('trades').hidden=true;
+ try{while(true){const j=await api('/jobs/'+init.id);const r=j.result;
+   el('result').textContent=r?.equity?'已处理 '+r.bars+' 根\n交易 '+r.trades.length+' 笔\n收益 '+(r.return*100).toFixed(2)+'%\n最大回撤 '+(r.max_drawdown*100).toFixed(2)+'%\n手续费 '+r.fees.toFixed(2)+' USDT\n'+r.trades.slice(-15).map(t=>fmt.format(t.exit_time)+' 平仓损益 '+t.pnl.toFixed(2)).join('\n'):JSON.stringify({status:j.status,processed:j.processed,result:r},null,2);
+   if(r?.equity){nav.setData(r.equity.map(x=>({time:x.time/1000,value:x.equity})));equity.timeScale().fitContent();el('trades').href=base+'/backtest/'+init.id+'/export';el('trades').hidden=!r.trades.length}
+   if(j.status==='failed')throw Error(j.error);if(j.status!=='running')break;await new Promise(resolve=>setTimeout(resolve,600))}
+ }finally{currentJob=null;el('cancel').disabled=true}
+}
+work('download',()=>job('/history/download',span()));
+work('repair',()=>job('/history/repair'));
+work('replay',()=>job('/backtest/run',{...span(),initial:+el('initial').value,fee_bps:+el('fee').value,slip_bps:+el('slip').value}));
+el('cancel').onclick=async()=>{if(currentJob)try{await post('/jobs/'+currentJob+'/cancel')}catch(e){el('notice').textContent=e.message}};
+setInterval(()=>el('clock').textContent=fmt.format(Date.now())+' 北京时间',1000);
+setInterval(()=>load().catch(e=>el('notice').textContent=e.message),12000);
+function stream(){const ws=new WebSocket('ws://'+location.host+'/ws/tb/market');ws.onmessage=e=>{const d=JSON.parse(e.data);el('live').textContent='OKX 现货  '+Object.entries(d).map(([s,v])=>s.slice(0,3)+' '+(v[0]?v[0].close.toLocaleString()+' @'+fmt.format(v[0].received).split(' ').at(-1):'—')).join('　')};ws.onclose=()=>setTimeout(stream,3000)}
+async function loadAlerts(){
+ const data=await api('/alerts');
+ el('alert-list').textContent=data.slice(0,12).map(a=>a.exchange+' '+a.market+' '+a.symbol+' '+(a.direction==='above'?'≥':'≤')+a.price+' · '+(a.triggered?'已触发 '+fmt.format(a.triggered)+' @ '+a.observed:'等待收线')).join('\n')||'尚无规则';
+}
+work('alert',async()=>{
+ const selection=Object.fromEntries(new URLSearchParams(query()));
+ await post('/alerts',{...selection,price:+el('target').value,direction:el('direction').value});
+ await loadAlerts();
+});
+work('ai-test',async()=>{el('ai-result').textContent=(await post('/ai/test')).response});
+work('ai-run',async()=>{
+ const selection=Object.fromEntries(new URLSearchParams(query()));
+ el('ai-result').textContent=(await post('/ai/analyze',{exchange:selection.exchange,market:selection.market})).report;
+});
+loadAlerts().catch(e=>el('notice').textContent=e.message);
+setInterval(()=>loadAlerts().catch(e=>el('notice').textContent=e.message),12000);
+load(true).catch(e=>el('notice').textContent=e.message);stream();
+</script></html>

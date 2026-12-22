@@ -1,0 +1,31 @@
+<!doctype html><html lang=zh><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>CESH | 跟单验证</title>
+<style>
+body{font:14px/1.65 system-ui;background:#0b1420;color:#e3ecf6;margin:3%;font-variant-numeric:tabular-nums}header,nav,section{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header{justify-content:space-between}b,a,.p{color:#5bdbbd}.n{color:#ff9388}small,p{color:#9db4ca}article,details,button,a,input,select{background:#122234;border:1px solid #293e56;border-radius:9px;padding:9px 13px;color:inherit;text-decoration:none}button,a,summary{cursor:pointer}button:hover,a:hover,.on{color:#62e6c6;border-color:#62e6c6}article{flex:1;min-width:180px;padding:17px}strong{font-size:24px;display:block}main{overflow:auto;max-height:60vh;margin:16px 0}th,td{text-align:right;white-space:nowrap;padding:11px;border-bottom:1px solid #24384b}table{border-collapse:collapse;width:100%}th{position:sticky;top:0;background:#1c3044}td:first-child{text-align:left}tr:hover{background:#152638}nav{margin-top:18px}h1{margin:4px 0}
+</style>
+<header><div><b>CESH　 /　 WINDOWS LAB</b><h1>实时模拟跟单</h1></div><div><a href="/">交易机会与历史回测</a> <a href="/wallet">钱包与 AI 复盘</a> <a href="/signals">机会雷达</a></div></header>
+<p id=health>正在读取本地数据</p><section id=cards></section>
+<article id="diag"></article><nav><button onclick="switchTo(0)">每日选池</button><button onclick="switchTo(1)">仓位变化</button><button onclick="switchTo(2)">模拟订单</button><input id=q placeholder="搜索钱包、地址、策略或币种" oninput="paint()"><select id=filter onchange="paint()"><option>全部</option><option>优先模拟</option><option>观察</option><option>待验证</option><option>降级</option><option>归档</option><option>暂停</option></select></nav>
+<main id=grid></main>
+<details><summary>评分和模拟怎么算？</summary><p>北京时间。首次同步只建底仓。每轮比较 Hyperliquid 持仓数量，展示最近200条净变化，轮询间往返可能漏掉。默认所有未暂停地址进入对照实验，归档钱包保留观察样本。只模拟新增或反手且新增名义金额至少2.5万美元的仓位。</p><p>按发现时间延迟0、5、15分钟，使用 OKX 同名 USDT 永续买一卖一，按每边2基点滑点和5基点费用假设，成交后持有1小时。未计资金费、深度、数量精度或杠杆。同名标的需自行核对。90秒内无有效报价计为缺报价，订单表显示最近300条。卡片为累计已结样本平均收益，不是账户收益。</p><p>自身分根据近月永续累计盈亏序列的变化及其从峰值的最大下降额计算，均以平均权益归一化。综合分为自身分30%和模拟分70%。模拟分按5分钟延迟组近90天平均收益、盈利因子、胜率加权40%、30%、30%。满20个有效样本且报价覆盖≥90%才计算。综合分≥80且均值为正入优先模拟，低于50或均值非正降级，连续七个自然日低于50归档。实验分不能视为盈利概率。暂停仅停止新模拟，不影响已有订单。</p></details>
+<script>
+const $=k=>document.getElementById(k),esc=x=>String(x??'—').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;'),t=x=>x?new Date(x*1000).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai'}):'—',pct=x=>x==null?'—':'<span class="'+(x>=0?'p':'n')+'">'+(100*x).toFixed(2)+'%</span>',usd=x=>x==null?'—':x.toLocaleString('en-US',{maximumFractionDigits:2})
+let D,mode=0
+function switchTo(n){mode=n;paint()}
+async function pause(i,pause){let r=await fetch('/pause',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({i,pause})});if(r.ok)refresh();else alert('保存失败')}
+function paint(){
+if(!D)return
+let f=D.funnel,c=D.counts,held=c['持有']||0,v=c['等待']||0,n=c['已结']||0,l=c['缺报价']||0
+let message=!f.orders?'尚无模拟订单。仅新开或反手且新增名义金额至少 25,000 美元触发，已有持仓不补跟。':held||v?'已有模拟任务。点「模拟订单」查看入场或结算时间。':l&&!n?'尚无有效结算。检查 OKX 报价、同名合约与电脑时间。':'点「每日选池」查看单钱包进度，顶部统计全池。'
+$('diag').innerHTML='<b>5 分钟延迟组 · 累计</b>　加减仓或平仓 '+(f.other||0)+'　金额不足 '+(f.small||0)+'　符合动作及金额 '+(f.eligible||0)+'　已建实验 '+f.orders+'<br>等待 '+v+'　持有 '+held+'　已结 '+n+'　缺报价 '+l+'<p>'+message+' 每个钱包近90天5分钟组至少结算20笔、报价覆盖≥90%且有当日业绩，才显示综合分。仅模拟，不下单。</p><button onclick="switchTo(2)">查看模拟订单</button>'
+let map=new Map(D.rows.map(x=>[x.address,x])),q=$('q').value.toLowerCase()
+$('cards').innerHTML='<article>观察池 / 今日有业绩数据<strong>'+D.rows.length+' / '+D.rows.filter(x=>x.ws!=null).length+'</strong><small>综合分已计算 '+D.rows.filter(x=>x.score!=null).length+' 个</small></article>'+[0,300,900].map(d=>{let x=D.stats.find(v=>v.delay===d)||{};return '<article>延迟 '+d/60+' 分钟 · 平均净变动<strong>'+pct(x.avg)+'</strong><small>已结 '+(x.n||0)+'　胜率 '+pct(x.w)+'　缺报价 '+(x.missing||0)+'</small></article>'}).join('')
+document.querySelectorAll('nav button').forEach((x,j)=>x.className=j===mode?'on':'')
+let h=['钱包 分组 状态 近月盈亏USD 自身分 延迟5分已结 胜率 平均收益 综合分 评分进度 待入/持有/缺价 下次处理 管理','钱包 发现时间 币种 动作 变化额USD 发现价','钱包 币种 动作 延迟分钟 发现时间 成交时间 入场价 退出价 模拟收益 状态 下一步时间'][mode].split(' ')
+let list=mode===0?[...D.rows].sort((a,b)=>(b.score??-1)-(a.score??-1)||(b.ws??-1)-(a.ws??-1)):mode===1?D.events:D.tests
+let rows=list.map(r=>{let x=mode?map.get(r.a):r;if(!x||!((x.address+x.name+x.group+(r.sym||'')).toLowerCase().includes(q))||$('filter').selectedIndex&&$('filter').value!==x.tier)return ''
+let cells=[['<a href="/wallet#'+x.i+'">'+esc(x.name)+' · '+x.address.slice(-4)+'</a>'],mode===0?[esc(x.group),x.tier,usd(x.pnl),x.ws??'—',x.n??0,pct(x.w),pct(x.avg),x.score??'—',esc(x.why),[x.waiting||0,x.holding||0,x.lost||0].join(' / '),t(x.next),'<button onclick="pause('+x.i+','+(!x.paused)+')">'+(x.paused?'恢复':'暂停')+'</button>']:mode===1?[t(r.t),esc(r.sym),esc(r.op),usd(r.amount),r.ref]:[esc(r.sym),esc(r.op),r.delay/60,t(r.t),t(r.entered),r.px??'—',r.exit??'—',pct(r.ret),r.status,['等待','持有'].includes(r.status)?t(r.due):'—']].flat()
+return '<tr>'+cells.map(x=>'<td>'+x+'</td>').join('')+'</tr>'}).join('')
+$('grid').innerHTML='<table><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows+'</table>'+(rows?'':'<p>当前无记录。首次同步建立底仓，等待新变化。</p>')}
+async function refresh(){try{let [d,s]=await Promise.all(['/api/lab','/api/whales'].map(x=>fetch(x).then(r=>r.json())));D=d;$('health').textContent=d.day+' 北京时间 · '+s.status+' · 持仓成功 '+Object.values(s.rows).filter(x=>x.p).length+' · '+d.status.perf+' · OKX '+d.status.quotes;paint()}catch{$('health').textContent='连接异常，以下为上次记录'}}
+refresh();setInterval(refresh,10000)
+</script></html>
