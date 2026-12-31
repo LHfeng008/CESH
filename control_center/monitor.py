@@ -12,8 +12,8 @@ from protocol import ROOT, STATE, read_events, utc
 
 PROJECT = ROOT.parent
 DB = PROJECT / "data" / "cesh.sqlite3"
-EXPECTED_PID = 34484
-EXPECTED_START = datetime(2026,12,9,2,14,54,tzinfo=timezone.utc).timestamp()
+EXPECTED_PID = -1
+EXPECTED_START = 0
 SOURCES = ["BinanceSpot","BinanceUSD","OKX","DEXScreener","GeckoTerminal","RPC-ethereum","RPC-base","RPC-bsc","RPC-solana"]
 NAMES = dict(zip(SOURCES,["Binance Spot","Binance USD-M","OKX","DEX Screener","GeckoTerminal","Ethereum RPC","Base RPC","BNB Chain RPC","Solana RPC"]))
 
@@ -32,6 +32,14 @@ def tail(path, limit=262144):
     return data.decode("utf8",errors="replace")
 
 def heartbeat():
+    global EXPECTED_PID, EXPECTED_START
+    try:
+        pid=int((PROJECT/"logs/feeds.ready").read_text().strip())
+        p=psutil.Process(pid)
+        if Path(p.cwd())!=PROJECT or 'cesh.feeds.service' not in p.cmdline():raise ValueError()
+        EXPECTED_PID,EXPECTED_START=pid,p.create_time()
+    except (OSError,ValueError,psutil.Error):
+        EXPECTED_PID,EXPECTED_START=-1,0
     path = PROJECT / "logs" / "phase2_1_events.jsonl"
     events=[]
     malformed=0
@@ -50,6 +58,7 @@ def process_state(beat):
                 heartbeat=beat.get("utc_us",0)/1e6 if beat else None,elapsed_seconds=None,remaining_seconds=None,
                 milestone=EXPECTED_START+72*3600,detail="未取得进程证据")
     try:
+        if EXPECTED_PID<0:return dict(result,state="STOPPED")
         proc=psutil.Process(EXPECTED_PID)
         started=proc.create_time()
         result["start"]=started

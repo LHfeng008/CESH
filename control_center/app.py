@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 
 from monitor import Monitor, artifact_files, ROOT, redact
 
+from terminal import router
 MONITOR=Monitor()
 PORT=8765
 
@@ -34,18 +35,46 @@ async def sampling():
 @asynccontextmanager
 async def lifespan(app):
     worker=asyncio.create_task(sampling())
+    shadow=asyncio.create_task(shadow_loop()) if market_hub.enabled else None
+    observer=asyncio.create_task(alpha_loop())
     yield
+    observer.cancel()
+    if shadow:shadow.cancel()
     worker.cancel()
     with contextlib.suppress(asyncio.CancelledError):
         await worker
 
+async def shadow_loop():
+    while True:
+        started=time.monotonic()
+        try:
+            await asyncio.to_thread(market_hub.record_runtime)
+        except Exception as exc:
+            import logging
+            logging.warning("shadow failed %s",type(exc).__name__)
+        await asyncio.sleep(max(1,60-time.monotonic()+started))
+
 app=FastAPI(lifespan=lifespan,docs_url=None,redoc_url=None,openapi_url=None)
+
+import alpha_api
+async def alpha_loop():
+    while True:
+        try:await asyncio.to_thread(alpha_api.record)
+        except Exception as exc:
+            import logging
+            logging.warning("alpha observation %s",type(exc).__name__)
+        await asyncio.sleep(20)
+
+app.include_router(router)
+app.include_router(alpha_api.router)
+import market_hub
+if market_hub.enabled:app.include_router(market_hub.router)
 
 @app.middleware("http")
 async def local_only(request:Request, call_next):
     if not permitted_host(request.headers.get("host","")) or not permitted_origin(request.headers.get("origin")):
         return JSONResponse({"detail":"仅允许本机同源访问"},status_code=403)
-    if request.method not in {"GET","HEAD"}:
+    if request.method not in {"GET","HEAD"} and not (request.method=="POST" and request.url.path=="/api/v3/alpha/switch"):
         return JSONResponse({"detail":"只读接口"},status_code=405)
     response=await call_next(request)
     response.headers["X-Content-Type-Options"]="nosniff"

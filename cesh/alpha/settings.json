@@ -1,0 +1,9 @@
+{
+ "version":"1.0.2", "asset_category":"1", "grace_seconds":20, "timeout_seconds":780,
+ "oi_max_age":720, "funding_max_age":5400, "roundtrip_bps":null,
+ "AH01":{"name":"LAB Pattern Hunter","enabled":true,"required_inputs":["daily","15m","OI","funding","BTC"],"timeframes":["1Dutc","15m"],"minimum_history":90,"parameters":{"low_rank":0.35,"range7":0.2,"vol_ratio":1.2,"funding_cap":0.0005,"oi_growth":0.01}},
+ "AH02":{"name":"RAVE Flash Hunter","enabled":true,"required_inputs":["1m","5m","15m","OI"],"timeframes":["1m","5m","15m"],"minimum_history":21,"parameters":{"ratio":2.0,"fast_ratio":1.5,"max_gain":0.12,"max_wick":0.5,"min_turnover":100000}},
+ "AH03":{"name":"Capital Flow Hunter","enabled":true,"required_inputs":["15m","OI","funding"],"timeframes":["15m"],"minimum_history":21,"parameters":{"flat":0.005,"funding_cap":0.0005,"min_growth":0.02,"volume_ratio":1.5}},
+ "AH04":{"name":"Second Wave Hunter","enabled":true,"required_inputs":["15m","OI","funding"],"timeframes":["15m"],"minimum_history":32,"parameters":{"wave":0.15,"breakout":1.5,"min_box":4,"max_box":8,"box_range":0.06,"volume_contraction":0.8,"pullback_min":0.025,"max_retrace":0.618,"funding_cap":0.0005,"wave_window":16,"max_age":20,"hold_bars":1}},
+ "AH05":{"name":"Historical Pattern Hunter","enabled":true,"required_inputs":["15m","daily"],"timeframes":["15m","1Dutc"],"minimum_history":97,"parameters":{"wave":0.15,"control":0.03,"max_retrace":0.618,"window":96}}
+}

@@ -1,0 +1,386 @@
+{
+  "product": "CESH V3.0 多空交易情报与风险决策系统",
+  "modules": [
+    {
+      "module_id": "core",
+      "name": "Crypto Early Signal Hunter",
+      "version": "3.0-2A",
+      "description": "行情、原始记录、质量、迁移、备份",
+      "project_path": ".",
+      "entrypoint": "python -m cesh.feeds.service",
+      "host": null,
+      "port": null,
+      "health_check": "process+database",
+      "database_paths": [
+        "./data/cesh.sqlite3"
+      ],
+      "dependencies": [
+        "sqlalchemy",
+        "websockets"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "core"
+    },
+    {
+      "module_id": "cc",
+      "name": "CESH Control Center",
+      "version": "package 1.0.0",
+      "description": "只读监控、日志、产物",
+      "project_path": "./control_center",
+      "entrypoint": "python app.py",
+      "host": "127.0.0.1",
+      "port": 8765,
+      "health_check": "/api/health",
+      "database_paths": [
+        "./data/cesh.sqlite3"
+      ],
+      "dependencies": [
+        "core",
+        "psutil"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "cc"
+    },
+    {
+      "module_id": "pro",
+      "name": "CESH AI Hedge Fund Pro",
+      "version": "V3.1",
+      "description": "历史行情、回测、覆盖率与导出",
+      "project_path": "./hedge_fund_pro",
+      "entrypoint": "start.bat → app.py",
+      "host": "127.0.0.1",
+      "port": 8000,
+      "health_check": "/api/health",
+      "database_paths": [
+        "./data/cesh.sqlite3"
+      ],
+      "dependencies": [
+        "core"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "pro"
+    },
+    {
+      "module_id": "tb",
+      "name": "CESH 比特币与以太坊多周期顶底猎手",
+      "version": "2026-12-17 初版记录",
+      "description": "多周期指标、背离、价位提醒、RSI 基线",
+      "project_path": "./top_bottom",
+      "entrypoint": "python -m uvicorn top_bottom.app:app --host 127.0.0.1 --port 8057",
+      "host": "127.0.0.1",
+      "port": 8057,
+      "health_check": "/api/tb/health",
+      "database_paths": [
+        "./top_bottom/state/tb.sqlite3"
+      ],
+      "dependencies": [
+        "cesh.feeds.parsing"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "tb"
+    },
+    {
+      "module_id": "wci",
+      "name": "WCI 巨鲸研究",
+      "version": "未标版",
+      "description": "地址来源、持仓周期和质量",
+      "project_path": "./cesh/wci",
+      "entrypoint": "主根 WCI-Start.cmd，采集 python -m cesh.wci collect",
+      "host": "127.0.0.1",
+      "port": 8057,
+      "health_check": "/wci",
+      "database_paths": [
+        "./data/wci.sqlite3"
+      ],
+      "dependencies": [
+        "tb"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "module",
+      "owner": "tb"
+    },
+    {
+      "module_id": "B01",
+      "name": "CESH-B01 放量假跌破吸收反转模型",
+      "version": "模型编号，未标版",
+      "description": "历史回放、相似案例、策略研究",
+      "project_path": "./top_bottom",
+      "entrypoint": "主根 python -m top_bottom.serve start，absorption_api.py",
+      "host": "127.0.0.1",
+      "port": 8057,
+      "health_check": "/absorption",
+      "database_paths": [],
+      "dependencies": [
+        "tb"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "strategy",
+      "owner": "tb"
+    },
+    {
+      "module_id": "T01",
+      "name": "CESH-T01 放量假突破买盘吸收顶部模型",
+      "version": "模型编号，未标版",
+      "description": "历史回放、相似案例、策略研究",
+      "project_path": "./top_bottom",
+      "entrypoint": "主根 python -m top_bottom.serve start，absorption_api.py",
+      "host": "127.0.0.1",
+      "port": 8057,
+      "health_check": "/absorption",
+      "database_paths": [],
+      "dependencies": [
+        "tb"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "strategy",
+      "owner": "tb"
+    },
+    {
+      "module_id": "radar",
+      "name": "CESH 巨鲸观察台 · Whale Radar",
+      "version": "未标版",
+      "description": "钱包持仓变动雷达",
+      "project_path": "../touzi/CESH_Whale_Radar",
+      "entrypoint": "start.cmd → python radar.py",
+      "host": null,
+      "port": null,
+      "health_check": null,
+      "database_paths": [],
+      "dependencies": [],
+      "status": "legacy",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": false,
+      "deployment_target": "disabled",
+      "category": "legacy",
+      "owner": "radar"
+    },
+    {
+      "module_id": "whale2",
+      "name": "CESH Whale Lab · 钱包研究台",
+      "version": "2.0",
+      "description": "钱包分组、观察日志、信号",
+      "project_path": "../touzi/CESH_Whale_Lab_V2",
+      "entrypoint": "start.cmd → python radar.py",
+      "host": null,
+      "port": null,
+      "health_check": null,
+      "database_paths": [
+        "../touzi/CESH_Whale_Lab_V2/whales.sqlite"
+      ],
+      "dependencies": [],
+      "status": "legacy",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": false,
+      "deployment_target": "disabled",
+      "category": "legacy",
+      "owner": "whale2"
+    },
+    {
+      "module_id": "lab1",
+      "name": "CESH Windows 本地实验版",
+      "version": "0.1",
+      "description": "钱包评分、模拟跟随、暂停",
+      "project_path": "../touzi/CESH_Windows_Lab_v0.1",
+      "entrypoint": "start.cmd → python radar.py",
+      "host": null,
+      "port": null,
+      "health_check": null,
+      "database_paths": [
+        "../touzi/CESH_Windows_Lab_v0.1/paper.db",
+        "../touzi/CESH_Windows_Lab_v0.1/whales.sqlite"
+      ],
+      "dependencies": [],
+      "status": "legacy",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": false,
+      "deployment_target": "disabled",
+      "category": "legacy",
+      "owner": "lab1"
+    },
+    {
+      "module_id": "lab",
+      "name": "CESH Windows Lab",
+      "version": "0.3+2A",
+      "description": "钱包、信号、研究、机会、模拟",
+      "project_path": "labs/whale_v03",
+      "entrypoint": "python radar.py --silent",
+      "host": "127.0.0.1",
+      "port": 8794,
+      "health_check": "/api/health",
+      "database_paths": [
+        "labs/whale_v03/history.db",
+        "labs/whale_v03/paper.db",
+        "labs/whale_v03/whales.sqlite"
+      ],
+      "dependencies": [
+        "Hyperliquid",
+        "OKX"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "lab"
+    },
+    {
+      "module_id": "history",
+      "name": "history.py 历史回测",
+      "version": "V0.3（目录 v0.2）",
+      "description": "延迟、持有期、费用回放与统计",
+      "project_path": "labs/whale_v03",
+      "entrypoint": "start.cmd → python radar.py（宿主）",
+      "host": "127.0.0.1",
+      "port": 8794,
+      "health_check": "/api/history",
+      "database_paths": [
+        "labs/whale_v03/history.db"
+      ],
+      "dependencies": [
+        "lab"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "module",
+      "owner": "lab"
+    },
+    {
+      "module_id": "paper",
+      "name": "lab.py 模拟跟随与风险控制",
+      "version": "V0.3（目录 v0.2）",
+      "description": "信号、模拟结算、回撤、钱包暂停",
+      "project_path": "labs/whale_v03",
+      "entrypoint": "start.cmd → python radar.py（宿主）",
+      "host": "127.0.0.1",
+      "port": 8794,
+      "health_check": "/api/lab",
+      "database_paths": [
+        "labs/whale_v03/paper.db"
+      ],
+      "dependencies": [
+        "lab"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "module",
+      "owner": "lab"
+    },
+    {
+      "module_id": "opp",
+      "name": "opportunities.py 机会中心",
+      "version": "V0.3（目录 v0.2）",
+      "description": "事件分类与机会汇总",
+      "project_path": "labs/whale_v03",
+      "entrypoint": "start.cmd → python radar.py（宿主）",
+      "host": "127.0.0.1",
+      "port": 8794,
+      "health_check": "/api/opportunities",
+      "database_paths": [
+        "labs/whale_v03/history.db",
+        "labs/whale_v03/paper.db"
+      ],
+      "dependencies": [
+        "lab"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "module",
+      "owner": "lab"
+    },
+    {
+      "module_id": "yaobi",
+      "name": "yaobi / scanner.py（Muse 名称待证）",
+      "version": "未标版",
+      "description": "价格、量、OI、资金费、告警",
+      "project_path": "../touzi/yaobi",
+      "entrypoint": "./scripts/public_snapshots.py live",
+      "host": null,
+      "port": null,
+      "health_check": "process+database",
+      "database_paths": [
+        "../touzi/yaobi/market.db"
+      ],
+      "dependencies": [
+        "scanner.py",
+        "OKX",
+        "Binance"
+      ],
+      "status": "unverified",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": true,
+      "deployment_target": "Windows-local",
+      "category": "service",
+      "owner": "yaobi"
+    },
+    {
+      "module_id": "copy",
+      "name": "Crypto_Early_Signal_Hunter 同名副本",
+      "version": "同主根抽查文件",
+      "description": "同主工程代码",
+      "project_path": "../touzi/Crypto_Early_Signal_Hunter",
+      "entrypoint": "沿用主根各入口，仅供识别",
+      "host": null,
+      "port": null,
+      "health_check": null,
+      "database_paths": [
+        "../touzi/Crypto_Early_Signal_Hunter/data/cesh.sqlite3",
+        "../touzi/Crypto_Early_Signal_Hunter/data/wci.sqlite3",
+        "../touzi/Crypto_Early_Signal_Hunter/top_bottom/state/tb.sqlite3"
+      ],
+      "dependencies": [],
+      "status": "archive_pending",
+      "last_success_at": null,
+      "last_error": null,
+      "enabled": false,
+      "deployment_target": "disabled",
+      "category": "archive_pending",
+      "owner": "copy"
+    }
+  ]
+}

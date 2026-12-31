@@ -1,4 +1,10 @@
 import asyncio
+import os
+from urllib.parse import urlsplit
+from cesh.feeds.network import connect_host
+from collections import deque
+faults=deque(maxlen=100)
+hub_enabled=os.getenv("CESH_MARKET_HUB","1")!="0"
 import csv
 import io
 import json
@@ -65,6 +71,9 @@ async def refresh(k, limit=300, before=None):
 
 
 async def collect(exchange, market):
+    if hub_enabled and exchange=="binance" and market=="perp":
+        errors["binance/perp/klines"]={"reason":"HTTP 451 RESTRICTED, REST paused","time":m.now()}
+        return
     while True:
         for interval in m.INTERVALS:
             for symbol in SYMBOLS:
@@ -83,17 +92,22 @@ async def websocket_feed(exchange, market):
     state = streams.setdefault(label,{"connected":False,"reconnects":0})
     keys = [m.Key(exchange,market,s,i) for s in SYMBOLS for i in m.INTERVALS]
     if exchange == "okx":
-        url = "wss://ws.okx.com:8443/ws/v5/business"
+        url = "wss://ws.okx.com:443/ws/v5/business"
         lookup = {(k.instrument,"candle"+k.bar):k for k in keys}
     else:
         root = ("wss://data-stream.binance.vision/stream" if market == "spot"
                 else "wss://fstream.binance.com/market/stream")
         lookup = {f"{k.symbol.lower()}@kline_{k.bar}":k for k in keys}
         url = root+"?streams="+"/".join(lookup)
-    delay = 1
+    attempts = 0
+    seen = {}
+    host=urlsplit(url).hostname
     while True:
         try:
-            async with connect(url,open_timeout=8,close_timeout=2) as ws:
+            target=await asyncio.to_thread(connect_host,host) if hub_enabled else host
+            async with connect(url,host=target,port=443,open_timeout=8,close_timeout=2) as ws:
+                seen.clear()
+                state.update(expected=len(keys),valid=0,subscribed=0,ack=0,opened=m.now(),paused=False)
                 if exchange == "okx":
                     await ws.send(json.dumps({"op":"subscribe","args":[
                         {"instId":i,"channel":c} for i,c in lookup]}))
@@ -105,6 +119,8 @@ async def websocket_feed(exchange, market):
                             raise
                         await ws.send("ping")
                         payload = await asyncio.wait_for(ws.recv(),8)
+                    if m.now()-max(state["opened"],state.get("last",0))>45000:
+                        raise TimeoutError("no valid market messages")
                     if payload == "pong":
                         continue
                     d = json.loads(payload)
@@ -112,6 +128,7 @@ async def websocket_feed(exchange, market):
                     if exchange == "okx":
                         if d.get("event") == "error":
                             raise ValueError(d.get("msg","subscription error"))
+                        if d.get("event")=="subscribe":state["ack"]+=1
                         if "data" not in d:
                             continue
                         arg = d["arg"]
@@ -122,14 +139,25 @@ async def websocket_feed(exchange, market):
                         b = d["data"]["k"]
                         row = [b[n] for n in ("t","o","h","l","c","v","T","q","n","V")]
                         rows = [m.normalize(k,row,received,"ws",b["x"])]
+                    if not rows:continue
                     m.save(rows)
-                    state.update(connected=True,last=received,error=None)
-                    delay = 1
+                    end=max(r[5] for r in rows)
+                    if end<received-10000 or min(r[4] for r in rows)>received+5000:continue
+                    if k in seen and min(r[4] for r in rows)>seen[k]:
+                        faults.append(dict(at=received,source=label,error="candle gap "+k.symbol+" "+k.interval))
+                    seen[k]=max(end,seen.get(k,0))
+                    state.update(connected=True,last=received,error=None,valid=state["valid"]+1,subscribed=len(seen))
+                    if received-state["opened"]>60000:attempts=0
         except Exception as exc:
             state.update(connected=False,error=f"{type(exc).__name__}: {exc}",
                          reconnects=state["reconnects"]+1)
-            await asyncio.sleep(delay)
-            delay = min(120,delay*2)
+            state["disconnected"]=m.now()
+            faults.append(dict(at=m.now(),source=label,error=type(exc).__name__))
+            attempts+=1
+            if attempts>=6 or "451" in str(exc):
+                state["paused"]=True
+                return
+            await asyncio.sleep(2**attempts)
         finally:
             state["connected"] = False
 
@@ -221,7 +249,7 @@ async def restrict_mutations(request: Request, call_next):
 def health():
     with m.connection() as db:
         db.execute("SELECT 1 FROM bars LIMIT 1").fetchone()
-    return {"collector":mode,"websockets":streams,"errors":errors,"database":"ok",
+    return {"collector":mode,"websockets":streams,"faults":list(faults),"errors":errors,"database":"ok",
             "database_bytes":m.DB.stat().st_size,"uptime":round(time.monotonic()-started),
             "utc_ms":m.now()}
 
@@ -260,7 +288,10 @@ def structure(k:Key, size:int=Query(3,ge=2,le=10)):
 
 @app.get(prefix+"/signals")
 def signals(k:Key):
-    return detect(m.read(k,600,confirmed=True))
+    bars=m.read(k,600,confirmed=True)
+    if hub_enabled and (not bars or m.now()-bars[-1]["end"]>m.INTERVALS[k.interval]*1000+90000 or bars[-1]["end"]>m.now()):
+        raise HTTPException(503,"stale closed bars")
+    return detect(bars)
 
 
 @app.get(prefix+"/patterns")
