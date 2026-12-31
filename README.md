@@ -68,7 +68,7 @@ CESH 把这套看盘方法做成了一个研究终端。每隔 15 分钟，Alpha
 
 **CESH V3.0 · Phase 3A.1 · Alpha Hunter 1.0.2**
 
-适用环境为 Windows x64、Python 3.12、Node.js 24 和 Git。使用有权访问本私有仓库的账号克隆。
+适用环境为 Windows x64、Python 3.12、Node.js 24 和 Git。仓库已公开，无需登录即可克隆。推送更改需要写入权限。
 
 ```powershell
 git clone https://github.com/LHfeng008/CESH.git
@@ -111,7 +111,7 @@ git pull --ff-only origin main
 git switch -c dev/home
 ```
 
-已有个人分支时改用 `git switch dev/home`，再执行 `git merge main`。更新依赖或前端后重新运行 `Setup-Home.cmd`。换机前只提交审核过的源码，并将开发分支推送到私有仓库。不要提交凭据、数据库、日志、钱包或备份。
+已有个人分支时改用 `git switch dev/home`，再执行 `git merge main`。更新依赖或前端后重新运行 `Setup-Home.cmd`。本仓库的开发分支也公开可见。换机前只推送已审核、可公开的源码。不要提交凭据、数据库、日志、钱包或备份。
 
 本仓库基于生产工程 `4a66782` 的脱敏源码。验收文档中的生产路径、提交号和回滚命令仅适用于原环境。家庭开发分支合回生产工程前需单独审核。
 
